@@ -1053,15 +1053,22 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mAH.forEach(AdapterHolder::applyPadding);
     }
 
-    /** LC: Ends the lists and scroller right above the bottom search bar. */
+    /** LC: Height at the bottom of the screen taken up by the resting search bar. */
+    private int getBottomSearchBarSpace() {
+        return getBottomSearchBarMargin() + getResources().getDimensionPixelSize(
+                R.dimen.search_box_container_height);
+    }
+
+    /**
+     * LC: Keeps the scroller above the bottom search bar. The lists themselves run to the bottom of
+     * the screen and are only padded, so that apps already exist when they scroll into view.
+     */
     private void reserveBottomSearchBarSpace() {
         if (!isSearchBarAtBottom()) {
             return;
         }
-        int space = getBottomSearchBarMargin() + getResources().getDimensionPixelSize(
-                R.dimen.search_box_container_height);
-        for (View v : new View[]{getAppsRecyclerViewContainer(), getSearchRecyclerView(),
-                mFastScroller, mFastScrollLetterLayout}) {
+        int space = getBottomSearchBarSpace();
+        for (View v : new View[]{mFastScroller, mFastScrollLetterLayout}) {
             if (v != null && v.getLayoutParams() instanceof RelativeLayout.LayoutParams lp) {
                 lp.bottomMargin = space;
                 v.setLayoutParams(lp);
@@ -1522,9 +1529,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     }
 
     private void applyAdapterSideAndBottomPaddings(DeviceProfile grid) {
-        // LC: with a bottom search bar the lists already end above the navigation bar.
         int bottomPadding = isSearchBarAtBottom()
-                ? 0 : Math.max(mInsets.bottom, mNavBarScrimHeight);
+                ? getBottomSearchBarSpace() : Math.max(mInsets.bottom, mNavBarScrimHeight);
         mAH.forEach(adapterHolder -> {
             adapterHolder.mPadding.bottom = bottomPadding;
             adapterHolder.mPadding.left = grid.allAppsPadding.left;

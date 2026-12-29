@@ -112,6 +112,15 @@ public class AllAppsGridAdapter<T extends Context & ActivityContext> extends
             super(context);
         }
 
+        // LC: keep whole rows ready off screen, so that icons don't pop in while scrolling
+        @Override
+        protected void calculateExtraLayoutSpace(RecyclerView.State state, int[] extraLayoutSpace) {
+            super.calculateExtraLayoutSpace(state, extraLayoutSpace);
+            int row = mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx();
+            extraLayoutSpace[0] = Math.max(extraLayoutSpace[0], row);
+            extraLayoutSpace[1] = Math.max(extraLayoutSpace[1], 2 * row);
+        }
+
         @Override
         public void onInitializeAccessibilityEvent(AccessibilityEvent event) {
             super.onInitializeAccessibilityEvent(event);
