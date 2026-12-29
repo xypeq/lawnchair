@@ -110,6 +110,10 @@ fun AppDrawerPreferences(
                 adapter = prefs2.workProfileTabContainerBackground.getAdapter(),
             )
             SwitchPreference(
+                label = stringResource(id = R.string.pref_drawer_search_bar_at_bottom),
+                adapter = prefs2.drawerSearchBarAtBottom.getAdapter(),
+            )
+            SwitchPreference(
                 label = stringResource(id = R.string.pref_all_apps_search_bar_background),
                 adapter = prefs2.appDrawerSearchBarBackground.getAdapter(),
             )

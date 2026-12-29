@@ -79,6 +79,11 @@ public class AllAppsSearchUiDelegate {
         return false;
     }
 
+    /** LC: Whether the search box sits inside the apps surface, below the list. */
+    public boolean isSearchBarAtBottom() {
+        return false;
+    }
+
     /** Creates the adapter provider for the main section. */
     public SearchAdapterProvider<?> createMainAdapterProvider() {
         return new DefaultSearchAdapterProvider(mActivityContext);

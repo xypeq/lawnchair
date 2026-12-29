@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.ViewTreeObserver.OnGlobalFocusChangeListener
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -126,6 +129,8 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     private var initialPaddingRight: Int = 0
     private var paddingAnimator: ValueAnimator? = null
     private var hideSearchBar = false
+    private var imeAnimating = false
+    private var normalSoftInputMode: Int? = null
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -292,6 +297,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         }
 
         input.onFocusChangeListener = { _, hasFocus ->
+            keepWindowStill(hasFocus)
             if (hasFocus) {
                 if (prefs2.searchAlgorithm.firstCached() != LawnchairSearchAlgorithm.APP_SEARCH) {
                     input.setHint(R.string.all_apps_device_search_hint)
@@ -366,6 +372,67 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             isGone = true
             layoutParams.height = 0
         }
+    }
+
+    private val isAtBottom get() = ::appsView.isInitialized && appsView.isSearchBarAtBottom
+
+    /** At the bottom, the bar moves itself above the keyboard, so the window must not pan too. */
+    private fun keepWindowStill(still: Boolean) {
+        if (!isAtBottom) return
+        val window = launcher.window
+        if (still) {
+            if (normalSoftInputMode != null) return
+            val mode = window.attributes.softInputMode
+            normalSoftInputMode = mode
+            window.setSoftInputMode(
+                (mode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
+            )
+        } else {
+            normalSoftInputMode?.let(window::setSoftInputMode)
+            normalSoftInputMode = null
+        }
+    }
+
+    private fun followKeyboard() {
+        val ime = WindowInsetsCompat.Type.ime()
+        ViewCompat.setWindowInsetsAnimationCallback(
+            this,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+                override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                    if (animation.typeMask and ime != 0) imeAnimating = true
+                }
+
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: MutableList<WindowInsetsAnimationCompat>,
+                ): WindowInsetsCompat {
+                    translationY = -liftFor(insets).toFloat()
+                    return insets
+                }
+
+                override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                    if (animation.typeMask and ime == 0) return
+                    imeAnimating = false
+                    ViewCompat.getRootWindowInsets(this@AllAppsSearchInput)?.let(::settleAboveKeyboard)
+                }
+            },
+        )
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            if (!imeAnimating) settleAboveKeyboard(insets)
+            insets
+        }
+    }
+
+    private fun liftFor(insets: WindowInsetsCompat): Int {
+        val imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        return if (imeHeight == 0) 0 else max(0, imeHeight - appsView.bottomSearchBarMargin)
+    }
+
+    private fun settleAboveKeyboard(insets: WindowInsetsCompat) {
+        val lift = liftFor(insets)
+        translationY = -lift.toFloat()
+        appsView.setBottomSearchBarLift(lift)
     }
 
     private fun setupPadding() {
@@ -470,6 +537,8 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         }
         input.viewTreeObserver.removeOnGlobalLayoutListener(this)
         setDirectFocus(false)
+        imeAnimating = false
+        keepWindowStill(false)
     }
 
     override fun onAppsUpdated() {
@@ -488,6 +557,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             this,
         )
         input.initialize(appsView)
+        if (isAtBottom) followKeyboard()
     }
 
     override fun resetSearch() {
@@ -554,7 +624,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     override fun setInsets(insets: Rect) {
         (layoutParams as MarginLayoutParams).apply {
             topMargin = when {
-                hideSearchBar -> 0
+                hideSearchBar || isAtBottom -> 0
 
                 // Sheet mode already pads the container with status-bar insets; only clear the
                 // drag handle. Re-applying insets.top here created the large empty band under it.
@@ -563,6 +633,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
 
                 else -> max(-allAppsSearchVerticalOffset, insets.top - qsbMarginTopAdjusting)
             }
+            if (isAtBottom) bottomMargin = appsView.bottomSearchBarMargin
         }
         requestLayout()
     }
