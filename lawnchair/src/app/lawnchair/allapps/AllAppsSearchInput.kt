@@ -379,7 +379,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     /** At the bottom, the bar moves itself above the keyboard, so the window must not pan too. */
     private fun keepWindowStill(still: Boolean) {
         if (!isAtBottom) return
-        val window = launcher.window
+        val window = launcher.window ?: return
         if (still) {
             if (normalSoftInputMode != null) return
             val mode = window.attributes.softInputMode
