@@ -82,7 +82,6 @@ class LawnchairApp : LauncherApplication() {
         // Framework crash workaround on Android 15 and below, see DecorReattachGuard.
         DecorReattachGuard.install(this)
         scheduleBaselineProfileInstall()
-        if (isMainProcess) VolumeHoldGuard(this).start()
         if (isMainProcess) LawnchairBackup.finishPendingRestore(this)
     }
 
