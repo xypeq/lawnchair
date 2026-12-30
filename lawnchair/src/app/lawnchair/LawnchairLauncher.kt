@@ -411,6 +411,14 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
     }
 
+    override fun onScreenOnChanged(isOn: Boolean) {
+        super.onScreenOnChanged(isOn)
+        // Unlock to the default page, like pressing home does. Nobody sees the jump.
+        if (!isOn && workspace.isDefaultHomePageEverywhereEnabled && !dragController.isDragging) {
+            workspace.setCurrentPage(workspace.defaultPage)
+        }
+    }
+
     override fun onUiChangedWhileSleeping() {
         if (Utilities.ATLEAST_S) {
             super.onUiChangedWhileSleeping()
