@@ -23,11 +23,13 @@ import android.content.Intent
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Pair
 import android.view.Display
 import android.view.View
 import android.view.ViewTreeObserver
 import android.window.SplashScreen
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -183,6 +185,8 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     private lateinit var colorScheme: ColorScheme
     private var hasBackGesture = false
+    private var keyboardWasVisible = false
+    private var keyboardHiddenByLauncherAt = 0L
 
     val gestureController by unsafeLazy { GestureController(this) }
 
@@ -196,6 +200,7 @@ class LawnchairLauncher : QuickstepLauncher() {
             defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
+        closeDrawerWithKeyboard()
 
         LiveWallpaperCapture.addListener(liveCaptureListener)
         // Glass & blur: the launcher blurs the static wallpaper itself, see HomeBackdrop.
@@ -330,10 +335,38 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
     }
 
+    /** Called when the launcher itself hides the keyboard, such as when the app list is scrolled. */
+    override fun hideKeyboard() {
+        keyboardHiddenByLauncherAt = SystemClock.uptimeMillis()
+        super.hideKeyboard()
+    }
+
+    /** Back only reaches the keyboard while it is open, so close the drawer along with it. */
+    private fun closeDrawerWithKeyboard() {
+        ViewCompat.setOnApplyWindowInsetsListener(dragLayer) { view, insets ->
+            val visible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            val hidden = keyboardWasVisible && !visible
+            keyboardWasVisible = visible
+            if (hidden && SystemClock.uptimeMillis() - keyboardHiddenByLauncherAt > KEYBOARD_HIDE_WINDOW_MS) {
+                view.post {
+                    // Without window focus the keyboard went away with the screen or for another app.
+                    if (!keyboardWasVisible && hasWindowFocus() && isDrawerIdle()) {
+                        stateManager.goToState(LauncherState.NORMAL)
+                    }
+                }
+            }
+            ViewCompat.onApplyWindowInsets(view, insets)
+        }
+    }
+
+    private fun isDrawerIdle() = stateManager.isInStableState(LauncherState.ALL_APPS) &&
+        !stateManager.isInTransition &&
+        mAppsView?.searchUiManager?.editText?.text.isNullOrEmpty() &&
+        AbstractFloatingView.getTopOpenView(this) == null
+
     override fun onStateBack() {
-        val searchInput = mAppsView?.searchUiManager?.editText
-        val isSearching = mAppsView?.isSearching == true || searchInput?.hasFocus() == true
-        if (isSearching) {
+        val hasQuery = !mAppsView?.searchUiManager?.editText?.text.isNullOrEmpty()
+        if (hasQuery) {
             mAppsView?.searchUiManager?.resetSearch()
             allAppsController.animateAllAppsToNoScale()
         } else {
@@ -619,6 +652,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     companion object {
+        private const val KEYBOARD_HIDE_WINDOW_MS = 500L
+
         private const val FLAG_RECREATE = 1 shl 0
         private const val FLAG_RESTART = 1 shl 1
 
